@@ -630,6 +630,16 @@ Texts are written in English in the code and looked up in `src/locales/ru.ts`; a
 translation falls back to English. Pup names are typed by the parent, so the Russian
 sentences keep them in the nominative ("{name} ищет мишку").
 
+**Recorded Russian voice.** Every Russian line the games say (185 of them) is also recorded
+with a natural ElevenLabs voice ("Ekaterina"), in `public/voice/ru/`. `manifest.json` maps
+each exact line to its clip; `speak()` plays the clip when there is one and otherwise uses
+the device's voice. The clips are loaded into memory in the background, so they play
+instantly and work offline. Lines with names were recorded with Гонщик, Скай, Маршал,
+Крепыш, Рокки, Эверест, Зума, Трекер, Либерти, Рекс, Адам and Сараби: type those names in
+Parent's Corner to hear them; any other name is spoken by the device's voice. A new or
+changed line has no clip until it is recorded and added to the manifest, and is spoken by
+the device's voice until then.
+
 ## Parent's Corner
 
 <img src="docs/screenshots/parents-corner.png" alt="The Parent's Corner settings screen" width="800">
