@@ -64,7 +64,7 @@ import { PupRole, PUP_ROLES, pupName, pupTitle, withPupNames, RescuePup, DEFAULT
 import { newVersionAvailable } from './update';
 import { t, setLang, locale, plural, LANGUAGES } from './i18n';
 import { AnaglyphFilters } from './games/common';
-import { scaleColor, withAlpha, playSound, speak, stopSpeaking } from './feedback';
+import { scaleColor, withAlpha, playSound, speak, stopSpeaking, prepareVoice } from './feedback';
 
 /**
  * The home screen tiles. Colour classes are spelled out in full because
@@ -1280,6 +1280,7 @@ export default function App() {
   });
   // Every t() call below and in the games reads this, so it is set before any of them render.
   setLang(config.language);
+  useEffect(() => prepareVoice(config.language), [config.language]);
   const [user, setUser] = useState<UserProfile>(() => {
     // Storage can be blocked (private mode, embedded frames); start fresh then.
     try {

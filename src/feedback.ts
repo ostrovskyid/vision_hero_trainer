@@ -98,8 +98,59 @@ export const playSound = (type: 'hit' | 'miss' | 'complete' | 'honk', enabled: b
  * game says what to do instead of relying on the text on screen. Uses the
  * browser's built-in voices, so it works offline and needs no audio files.
  */
-export const speak = (text: string, enabled: boolean) => {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+/**
+ * Recorded voice lines. For Russian, every line the games say is also
+ * recorded by a real voice (ElevenLabs) in public/voice/ru: a manifest maps
+ * the exact text to its clip. A line with a clip plays the clip; anything
+ * else (a name the parent typed that was not recorded, say) falls back to
+ * the browser's voice.
+ */
+let clips: Record<string, string> | null = null;
+// Clips already loaded into memory, as object URLs: instant and offline.
+const loaded = new Map<string, string>();
+let clipsLang: string | null = null;
+let playing: HTMLAudioElement | null = null;
+
+export const prepareVoice = (lang: string) => {
+  if (clipsLang === lang || typeof window === 'undefined') return;
+  clipsLang = lang;
+  clips = null;
+  loaded.forEach(url => URL.revokeObjectURL(url));
+  loaded.clear();
+  if (lang !== 'ru') return;
+  const base = `${import.meta.env.BASE_URL}voice/${lang}/`;
+  fetch(`${base}manifest.json`)
+    .then(r => (r.ok ? r.json() : null))
+    .then((m: Record<string, string> | null) => {
+      if (!m || clipsLang !== lang) return;
+      clips = Object.fromEntries(Object.entries(m).map(([text, file]) => [text, base + file]));
+      // Load every clip once in the background: they then play at once, and
+      // the service worker's cache has them all for offline use.
+      const urls = Object.values(clips);
+      let i = 0;
+      const next = () => {
+        if (i >= urls.length || clipsLang !== lang) return;
+        const url = urls[i++];
+        fetch(url)
+          .then(r => (r.ok ? r.blob() : null))
+          .then(blob => { if (blob && clipsLang === lang) loaded.set(url, URL.createObjectURL(blob)); })
+          .catch(() => {})
+          .finally(() => setTimeout(next, 30));
+      };
+      setTimeout(next, 1500);
+    })
+    .catch(() => { /* No recordings: the browser voice is used. */ });
+};
+
+const stopClip = () => {
+  if (playing) {
+    playing.pause();
+    playing = null;
+  }
+};
+
+const speakWithBrowser = (text: string) => {
+  if (!('speechSynthesis' in window)) return;
   try {
     const synth = window.speechSynthesis;
     // A new instruction replaces the old one rather than queueing behind it.
@@ -118,6 +169,29 @@ export const speak = (text: string, enabled: boolean) => {
   }
 };
 
+export const speak = (text: string, enabled: boolean) => {
+  if (!enabled || typeof window === 'undefined') return;
+  // A new instruction replaces the old one rather than queueing behind it.
+  stopClip();
+  try { window.speechSynthesis?.cancel(); } catch { /* unsupported */ }
+  const clip = clips?.[text.trim()];
+  if (!clip) {
+    speakWithBrowser(text);
+    return;
+  }
+  try {
+    const audio = new Audio(loaded.get(clip) ?? clip);
+    playing = audio;
+    audio.play().catch(() => {
+      // Autoplay refused or the file is missing: say it with the browser voice instead.
+      if (playing === audio) { playing = null; speakWithBrowser(text); }
+    });
+  } catch {
+    speakWithBrowser(text);
+  }
+};
+
 export const stopSpeaking = () => {
+  stopClip();
   try { window.speechSynthesis?.cancel(); } catch { /* unsupported */ }
 };
